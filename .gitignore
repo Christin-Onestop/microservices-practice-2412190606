@@ -1,9 +1,7 @@
+# Environment secrets
 .env
 .env.*
 !.env.example
-
-# Environment secrets
-.env
 
 # Maven build output
 **/target/

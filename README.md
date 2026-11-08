@@ -345,3 +345,150 @@ MySQL 数据保存在命名卷 `mysql_data` 中。普通的 `docker compose down
 ### 验证结果
 
 本次部署验证中，应用和 MySQL 容器均正常运行，MySQL 健康检查通过。健康检查接口返回 HTTP 200，任务列表和单条任务查询接口均返回 HTTP 200。执行 `docker compose down` 并重新启动后，之前创建的任务仍然可以查询，验证了 MySQL 命名卷的数据持久化能力。
+
+## 微服务注册发现与测试
+
+### 1. 环境准备
+
+项目使用 Docker Compose 部署 Nacos 和三个业务微服务。启动前需要确保 Docker Engine 和 Docker Compose 正常运行。
+
+首次运行时，在仓库根目录执行：
+
+```bash
+cp .env.example .env
+```
+
+根据本地环境填写 `.env` 中的数据库配置和 Nacos 安全配置，包括管理员密码、Token 和 Server Identity。真实密钥只保存在本地 `.env` 文件中，不要提交到 Git 仓库。
+
+### 2. 启动 Nacos
+
+首先单独启动 Nacos：
+
+```bash
+docker compose up -d nacos
+```
+
+Nacos 控制台地址：
+
+```text
+http://localhost:18081
+```
+
+首次启动时，通过控制台完成管理员密码初始化。初始化完成后，再启动业务微服务。
+
+Nacos 使用以下端口：
+
+- 控制台：18081
+- 服务端 HTTP：18848
+- SDK gRPC：19848
+
+### 3. 启动三个业务微服务
+
+在仓库根目录执行：
+
+```bash
+docker compose up -d --build user-service task-service payment-service
+```
+
+查看容器状态：
+
+```bash
+docker compose ps
+```
+
+查看服务日志：
+
+```bash
+docker compose logs -f user-service task-service payment-service
+```
+
+按 `Ctrl + C` 可以退出日志查看，不会停止容器。
+
+### 4. 查看 Nacos 服务注册情况
+
+打开：
+
+```text
+http://localhost:18081
+```
+
+登录后进入服务列表，检查以下三个服务是否成功注册：
+
+- `user-service`
+- `task-service`
+- `payment-service`
+
+三个服务使用统一的服务分组 `CAMPUSRUNNER_GROUP`。正常情况下，每个服务应显示一个健康实例。
+
+### 5. 跨服务调用验证
+
+task-service 创建任务时，会通过 Nacos 服务发现获取 user-service 实例，并调用用户查询接口验证发单用户是否存在。
+
+示例请求：
+
+```bash
+curl -i -X POST http://localhost:8082/api/tasks \
+  -H "Content-Type: application/json" \
+  -d '{
+    "title": "Nacos服务发现验证",
+    "description": "测试跨服务调用",
+    "reward": 8,
+    "publisherId": 1
+  }'
+```
+
+预期结果：返回 HTTP 201，任务创建成功。
+
+如果发单用户不存在，接口返回 HTTP 400；如果 user-service 没有可用实例，接口返回 HTTP 503。
+
+### 6. 冒烟测试
+
+在仓库根目录执行：
+
+```bash
+bash scripts/smoke-test.sh
+```
+
+脚本会检查 Nacos 控制台 HTTP 地址，以及三个业务微服务的 Actuator 健康检查接口。全部通过后显示：
+
+```text
+===== 所有检查通过！ =====
+```
+
+注意：冒烟测试只验证控制台和业务服务健康状态，不能代替跨服务业务调用测试。
+
+### 7. 各微服务独立测试
+
+三个服务均使用 H2 内存数据库进行持久化测试，业务单元测试通过 Mockito 模拟 Repository 或远程服务调用，不需要启动真实 MySQL 和 Nacos。
+
+在仓库根目录分别执行：
+
+**user-service**
+
+```bash
+bash monolith/mvnw -f services/user-service/pom.xml test
+```
+
+**task-service**
+
+```bash
+bash monolith/mvnw -f services/task-service/pom.xml test
+```
+
+**payment-service**
+
+```bash
+bash monolith/mvnw -f services/payment-service/pom.xml test
+```
+
+测试通过时，Maven 应输出 `BUILD SUCCESS`。
+
+### 8. 停止微服务与 Nacos
+
+停止并移除容器：
+
+```bash
+docker compose down
+```
+
+该命令不会删除命名数据卷。若需要清除持久化数据，才使用 `docker compose down -v`，请谨慎操作。

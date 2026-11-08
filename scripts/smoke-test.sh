@@ -3,6 +3,7 @@
 set -euo pipefail
 
 BASE_URL="${BASE_URL:-http://localhost}"
+NACOS_CONSOLE_URL="${NACOS_CONSOLE_URL:-http://localhost:18081}"
 
 services=(
     "user-service:8081"
@@ -10,8 +11,20 @@ services=(
     "payment-service:8083"
 )
 
-echo " CampusRunner 微服务冒烟测试"
+echo "===== CampusRunner 微服务冒烟测试 ====="
 
+# 检查 Nacos 控制台
+echo
+echo "检查 Nacos 控制台..."
+
+if curl -fsS --max-time 5 "$NACOS_CONSOLE_URL/" -o /dev/null; then
+    echo "[通过] Nacos 控制台可以访问"
+else
+    echo "[失败] Nacos 控制台无法访问"
+    exit 1
+fi
+
+# 检查三个业务服务
 for service in "${services[@]}"; do
     name="${service%%:*}"
     port="${service##*:}"
@@ -35,4 +48,4 @@ for service in "${services[@]}"; do
 done
 
 echo
-echo " 所有微服务健康检查通过！"
+echo "===== 所有检查通过！ ====="

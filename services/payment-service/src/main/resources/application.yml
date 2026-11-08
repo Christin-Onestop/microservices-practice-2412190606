@@ -13,6 +13,14 @@ spring:
     hibernate:
       ddl-auto: update
     open-in-view: false
+  cloud:
+    nacos:
+      discovery:
+        server-addr: ${NACOS_SERVER_ADDR:nacos:8848}
+        username: ${NACOS_USERNAME:nacos}
+        password: ${NACOS_PASSWORD}
+        namespace: ${NACOS_NAMESPACE:}
+        group: ${CAMPUSRUNNER_GROUP:CAMPUSRUNNER_GROUP}
 
 management:
   endpoints:

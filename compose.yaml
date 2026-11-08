@@ -109,6 +109,11 @@ services:
       SPRING_DATASOURCE_URL: jdbc:mysql://user-db:3306/${USER_DB_NAME}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&characterEncoding=UTF-8
       DB_USERNAME: ${USER_DB_USER}
       DB_PASSWORD: ${USER_DB_PASSWORD}
+      NACOS_SERVER_ADDR: nacos:8848
+      NACOS_USERNAME: ${NACOS_USERNAME}
+      NACOS_PASSWORD: ${NACOS_PASSWORD}
+      NACOS_NAMESPACE: ${NACOS_NAMESPACE:-}
+      CAMPUSRUNNER_GROUP: ${CAMPUSRUNNER_GROUP:-CAMPUSRUNNER_GROUP}
     ports:
       - "8081:8081"
     networks:
@@ -128,14 +133,16 @@ services:
     depends_on:
       task-db:
         condition: service_healthy
-      user-service:
-        condition: service_healthy
     environment:
       SERVER_PORT: 8082
       SPRING_DATASOURCE_URL: jdbc:mysql://task-db:3306/${TASK_DB_NAME}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&characterEncoding=UTF-8
       DB_USERNAME: ${TASK_DB_USER}
       DB_PASSWORD: ${TASK_DB_PASSWORD}
-      USER_SERVICE_URL: http://user-service:8081
+      NACOS_SERVER_ADDR: nacos:8848
+      NACOS_USERNAME: ${NACOS_USERNAME}
+      NACOS_PASSWORD: ${NACOS_PASSWORD}
+      NACOS_NAMESPACE: ${NACOS_NAMESPACE:-}
+      CAMPUSRUNNER_GROUP: ${CAMPUSRUNNER_GROUP:-CAMPUSRUNNER_GROUP}
     ports:
       - "8082:8082"
     networks:
@@ -160,6 +167,11 @@ services:
       SPRING_DATASOURCE_URL: jdbc:mysql://payment-db:3306/${PAYMENT_DB_NAME}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&characterEncoding=UTF-8
       DB_USERNAME: ${PAYMENT_DB_USER}
       DB_PASSWORD: ${PAYMENT_DB_PASSWORD}
+      NACOS_SERVER_ADDR: nacos:8848
+      NACOS_USERNAME: ${NACOS_USERNAME}
+      NACOS_PASSWORD: ${NACOS_PASSWORD}
+      NACOS_NAMESPACE: ${NACOS_NAMESPACE:-}
+      CAMPUSRUNNER_GROUP: ${CAMPUSRUNNER_GROUP:-CAMPUSRUNNER_GROUP}
     ports:
       - "8083:8083"
     networks:
@@ -171,11 +183,33 @@ services:
       retries: 5
       start_period: 60s
 
+  nacos:
+    image: nacos/nacos-server:v3.2.4
+    container_name: campusrunner-nacos
+    restart: unless-stopped
+    environment:
+      MODE: standalone
+      NACOS_AUTH_ENABLE: "true"
+      NACOS_AUTH_TOKEN: ${NACOS_AUTH_TOKEN}
+      NACOS_AUTH_IDENTITY_KEY: ${NACOS_AUTH_IDENTITY_KEY}
+      NACOS_AUTH_IDENTITY_VALUE: ${NACOS_AUTH_IDENTITY_VALUE}
+    ports:
+      - "18081:8080"
+      - "18848:8848"
+      - "19848:9848"
+    volumes:
+      - nacos_data:/home/nacos/data
+      - nacos_logs:/home/nacos/logs
+    networks:
+      - campusrunner-network
+
 volumes:
   mysql_data:
   user_db_data:
   task_db_data:
   payment_db_data:
+  nacos_data:
+  nacos_logs:
 
 networks:
   campusrunner-network:

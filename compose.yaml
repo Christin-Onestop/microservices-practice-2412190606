@@ -125,6 +125,35 @@ services:
       retries: 5
       start_period: 60s
 
+  user-service-2:
+    build:
+      context: ./services/user-service
+    container_name: campusrunner-user-service-2
+    restart: unless-stopped
+    depends_on:
+      user-db:
+        condition: service_healthy
+    environment:
+      SERVER_PORT: 8081
+      SPRING_DATASOURCE_URL: jdbc:mysql://user-db:3306/${USER_DB_NAME}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&characterEncoding=UTF-8
+      DB_USERNAME: ${USER_DB_USER}
+      DB_PASSWORD: ${USER_DB_PASSWORD}
+      NACOS_SERVER_ADDR: nacos:8848
+      NACOS_USERNAME: ${NACOS_USERNAME}
+      NACOS_PASSWORD: ${NACOS_PASSWORD}
+      NACOS_NAMESPACE: ${NACOS_NAMESPACE:-}
+      CAMPUSRUNNER_GROUP: ${CAMPUSRUNNER_GROUP:-CAMPUSRUNNER_GROUP}
+    ports:
+      - "18082:8081"
+    networks:
+      - campusrunner-network
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8081/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
   task-service:
     build:
       context: ./services/task-service

@@ -1,25 +1,62 @@
 package com.zjgsu.tyt.task;
 
 import com.zjgsu.tyt.task.client.UserServiceClient;
+import com.zjgsu.tyt.task.client.UserServiceFeignClient;
+import feign.FeignException;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.cloud.client.discovery.DiscoveryClient;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.util.Collections;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class UserServiceClientTests {
 
-    @Test
-    void shouldReturn503WhenNoUserServiceInstance() {
-        DiscoveryClient discoveryClient = mock(DiscoveryClient.class);
-        when(discoveryClient.getInstances("user-service"))
-                .thenReturn(Collections.emptyList());
+    private UserServiceFeignClient feignClient;
+    private UserServiceClient client;
 
-        UserServiceClient client = new UserServiceClient(discoveryClient);
+    @BeforeEach
+    void setUp() {
+        feignClient = mock(UserServiceFeignClient.class);
+        client = new UserServiceClient(feignClient);
+    }
+
+    @Test
+    void shouldValidateUserSuccessfully() {
+        when(feignClient.getUserById(1L))
+                .thenReturn(Map.of("id", 1L, "username", "alice"));
+
+        assertDoesNotThrow(() -> client.validateUser(1L));
+
+        verify(feignClient).getUserById(1L);
+    }
+
+    @Test
+    void shouldThrowExceptionWhenUserNotFound() {
+        FeignException.NotFound notFound =
+                mock(FeignException.NotFound.class);
+
+        when(feignClient.getUserById(999L))
+                .thenThrow(notFound);
+
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class,
+                () -> client.validateUser(999L)
+        );
+
+        assertTrue(exception.getMessage().contains("用户不存在"));
+    }
+
+    @Test
+    void shouldReturn503WhenUserServiceUnavailable() {
+        FeignException feignException = mock(FeignException.class);
+        when(feignException.status()).thenReturn(503);
+
+        when(feignClient.getUserById(1L))
+                .thenThrow(feignException);
 
         ResponseStatusException exception = assertThrows(
                 ResponseStatusException.class,
@@ -30,7 +67,5 @@ class UserServiceClientTests {
                 HttpStatus.SERVICE_UNAVAILABLE,
                 exception.getStatusCode()
         );
-
-        verify(discoveryClient).getInstances("user-service");
     }
 }

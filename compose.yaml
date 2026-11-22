@@ -32,7 +32,7 @@ services:
       DB_PASSWORD: ${MYSQL_PASSWORD}
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&characterEncoding=UTF-8
     ports:
-      - "${APP_PORT:-8080}:8080"
+      - "18080:8080"
     networks:
       - campusrunner-network
 
@@ -114,8 +114,10 @@ services:
       NACOS_PASSWORD: ${NACOS_PASSWORD}
       NACOS_NAMESPACE: ${NACOS_NAMESPACE:-}
       CAMPUSRUNNER_GROUP: ${CAMPUSRUNNER_GROUP:-CAMPUSRUNNER_GROUP}
-    ports:
-      - "8081:8081"
+      JWT_SECRET: ${JWT_SECRET}
+      AUTH_DEMO_STUDENT_PASSWORD: ${AUTH_DEMO_STUDENT_PASSWORD}
+      AUTH_DEMO_ADMIN_PASSWORD: ${AUTH_DEMO_ADMIN_PASSWORD}
+
     networks:
       - campusrunner-network
     healthcheck:
@@ -143,8 +145,10 @@ services:
       NACOS_PASSWORD: ${NACOS_PASSWORD}
       NACOS_NAMESPACE: ${NACOS_NAMESPACE:-}
       CAMPUSRUNNER_GROUP: ${CAMPUSRUNNER_GROUP:-CAMPUSRUNNER_GROUP}
-    ports:
-      - "18082:8081"
+      JWT_SECRET: ${JWT_SECRET}
+      AUTH_DEMO_STUDENT_PASSWORD: ${AUTH_DEMO_STUDENT_PASSWORD}
+      AUTH_DEMO_ADMIN_PASSWORD: ${AUTH_DEMO_ADMIN_PASSWORD}
+
     networks:
       - campusrunner-network
     healthcheck:
@@ -172,8 +176,7 @@ services:
       NACOS_PASSWORD: ${NACOS_PASSWORD}
       NACOS_NAMESPACE: ${NACOS_NAMESPACE:-}
       CAMPUSRUNNER_GROUP: ${CAMPUSRUNNER_GROUP:-CAMPUSRUNNER_GROUP}
-    ports:
-      - "8082:8082"
+
     networks:
       - campusrunner-network
     healthcheck:
@@ -201,12 +204,38 @@ services:
       NACOS_PASSWORD: ${NACOS_PASSWORD}
       NACOS_NAMESPACE: ${NACOS_NAMESPACE:-}
       CAMPUSRUNNER_GROUP: ${CAMPUSRUNNER_GROUP:-CAMPUSRUNNER_GROUP}
-    ports:
-      - "8083:8083"
+
     networks:
       - campusrunner-network
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8083/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+  gateway-service:
+    build:
+      context: ./services/gateway-service
+    container_name: campusrunner-gateway-service
+    restart: unless-stopped
+    depends_on:
+      nacos:
+        condition: service_started
+    environment:
+      SERVER_PORT: 8080
+      NACOS_SERVER_ADDR: nacos:8848
+      NACOS_USERNAME: ${NACOS_USERNAME}
+      NACOS_PASSWORD: ${NACOS_PASSWORD}
+      NACOS_NAMESPACE: ${NACOS_NAMESPACE:-}
+      CAMPUSRUNNER_GROUP: ${CAMPUSRUNNER_GROUP:-CAMPUSRUNNER_GROUP}
+      JWT_SECRET: ${JWT_SECRET}
+    ports:
+      - "8080:8080"
+    networks:
+      - campusrunner-network
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health"]
       interval: 15s
       timeout: 5s
       retries: 5

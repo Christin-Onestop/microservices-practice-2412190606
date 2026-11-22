@@ -1,5 +1,6 @@
 package com.zjgsu.tyt.user.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 
 @Entity
@@ -15,6 +16,10 @@ public class User {
 
     @Column(nullable = false, length = 20)
     private String role;
+
+    @JsonIgnore
+    @Column(name = "password_hash", length = 100)
+    private String passwordHash;
 
     public User() {
     }
@@ -36,6 +41,11 @@ public class User {
         return role;
     }
 
+    @JsonIgnore
+    public String getPasswordHash() {
+        return passwordHash;
+    }
+
     public void setId(Long id) {
         this.id = id;
     }
@@ -46,5 +56,9 @@ public class User {
 
     public void setRole(String role) {
         this.role = role;
+    }
+
+    public void setPasswordHash(String passwordHash) {
+        this.passwordHash = passwordHash;
     }
 }

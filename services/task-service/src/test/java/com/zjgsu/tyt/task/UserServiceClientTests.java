@@ -35,19 +35,22 @@ class UserServiceClientTests {
     }
 
     @Test
-    void shouldThrowExceptionWhenUserNotFound() {
+    void shouldReturn404WhenUserNotFound() {
         FeignException.NotFound notFound =
                 mock(FeignException.NotFound.class);
 
         when(feignClient.getUserById(999L))
                 .thenThrow(notFound);
 
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class,
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
                 () -> client.validateUser(999L)
         );
 
-        assertTrue(exception.getMessage().contains("用户不存在"));
+        assertEquals(
+                HttpStatus.NOT_FOUND,
+                exception.getStatusCode()
+        );
     }
 
     @Test

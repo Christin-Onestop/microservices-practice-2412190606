@@ -19,8 +19,11 @@ public class UserServiceClient {
         try {
             feignClient.getUserById(userId);
         } catch (FeignException.NotFound e) {
-            throw new IllegalArgumentException(
-                    "用户不存在，ID：" + userId);
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "用户不存在，ID：" + userId,
+                    e
+            );
         } catch (RetryableException e) {
             throw new ResponseStatusException(
                     HttpStatus.SERVICE_UNAVAILABLE,

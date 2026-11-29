@@ -2,11 +2,22 @@ server:
   port: ${SERVER_PORT:8080}
 
 spring:
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
   application:
     name: gateway-service
+  config:
+    import:
+      - "optional:nacos:${spring.application.name}-${spring.profiles.active}.yaml?refreshEnabled=true"
 
   cloud:
     nacos:
+      config:
+        group: ${CAMPUSRUNNER_CONFIG_GROUP:CAMPUSRUNNER_DEV}
+        server-addr: ${NACOS_SERVER_ADDR:nacos:8848}
+        username: ${NACOS_USERNAME:nacos}
+        password: ${NACOS_PASSWORD}
+        namespace: ${NACOS_NAMESPACE:}
       discovery:
         server-addr: ${NACOS_SERVER_ADDR:nacos:8848}
         username: ${NACOS_USERNAME:nacos}

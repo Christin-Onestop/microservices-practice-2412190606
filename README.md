@@ -278,7 +278,27 @@ cd monolith
 cp .env.example .env
 ```
 
-根据本地环境修改 `.env` 中的数据库用户名、密码、数据库名称和应用端口。请勿将包含真实密码的 `.env` 提交到 Git 仓库。
+根据本地环境修改 `.env` 中的数据库用户名、密码、数据库名称和应用端口。还需要设置 JWT 密钥、演示账号密码、Nacos 认证信息以及运行环境。`.env.example` 中的 `CHANGE_ME` 均为占位值，首次运行前必须替换为自己的配置。
+
+主要环境变量说明：
+
+| 变量 | 用途 | 示例值 |
+|---|---|---|
+| `SPRING_PROFILES_ACTIVE` | Spring 运行环境 | `dev` 或 `test` |
+| `CAMPUSRUNNER_CONFIG_GROUP` | Nacos 配置分组 | `CAMPUSRUNNER_DEV` 或 `CAMPUSRUNNER_TEST` |
+| `JWT_SECRET` | JWT 签名密钥 | 本地自行生成的随机密钥 |
+| `AUTH_DEMO_STUDENT_PASSWORD` | 演示学生账号密码 | 本地自行设置 |
+| `AUTH_DEMO_ADMIN_PASSWORD` | 演示管理员账号密码 | 本地自行设置 |
+| `NACOS_PASSWORD`、`NACOS_AUTH_TOKEN` | Nacos 认证凭据 | 本地自行设置 |
+
+本地配置步骤：
+
+1. 复制 `.env.example` 为 `.env`。
+2. 将所有 `CHANGE_ME` 占位值替换为自己的配置，尤其是 JWT 密钥、账号密码和 Nacos 认证凭据。
+3. 根据运行目的设置 `SPRING_PROFILES_ACTIVE` 和 `CAMPUSRUNNER_CONFIG_GROUP`。
+4. 执行 `docker compose up -d --build` 启动服务。
+
+真实密码和密钥只保存在本地 `.env` 文件中，不要提交到 Git 仓库。
 
 ### 构建并启动
 

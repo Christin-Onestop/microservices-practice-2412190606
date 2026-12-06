@@ -2,6 +2,7 @@ package com.zjgsu.tyt.task;
 
 import com.zjgsu.tyt.task.client.UserServiceClient;
 import com.zjgsu.tyt.task.entity.Task;
+import com.zjgsu.tyt.task.event.TaskEventPublisher;
 import com.zjgsu.tyt.task.repository.TaskRepository;
 import com.zjgsu.tyt.task.service.TaskService;
 import org.junit.jupiter.api.BeforeEach;
@@ -18,19 +19,28 @@ class TaskServiceTests {
 
     private TaskRepository taskRepository;
     private UserServiceClient userServiceClient;
+    private TaskEventPublisher taskEventPublisher;
     private TaskService taskService;
 
     @BeforeEach
     void setUp() {
         taskRepository = mock(TaskRepository.class);
         userServiceClient = mock(UserServiceClient.class);
-        taskService = new TaskService(taskRepository, userServiceClient);
+        taskEventPublisher = mock(TaskEventPublisher.class);
+
+        taskService = new TaskService(
+                taskRepository,
+                userServiceClient,
+                taskEventPublisher
+        );
     }
 
     @Test
     void createTaskShouldValidatePublisherBeforeSaving() {
         Task savedTask = new Task(
                 "代取快递", "到驿站取件", new BigDecimal("5.00"), 1L);
+        savedTask.setId(101L);
+
         when(taskRepository.save(any(Task.class))).thenReturn(savedTask);
 
         Task result = taskService.createTask(
@@ -38,6 +48,10 @@ class TaskServiceTests {
 
         verify(userServiceClient).validateUser(1L);
         verify(taskRepository).save(any(Task.class));
+
+        verify(taskEventPublisher).publishTaskCreated(
+                101L, 1L, "代取快递", new BigDecimal("5.00"));
+
         assertEquals("代取快递", result.getTitle());
     }
 
@@ -49,6 +63,7 @@ class TaskServiceTests {
 
         verifyNoInteractions(userServiceClient);
         verify(taskRepository, never()).save(any(Task.class));
+        verifyNoInteractions(taskEventPublisher);
     }
 
     @Test

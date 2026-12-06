@@ -2,6 +2,7 @@ package com.zjgsu.tyt.task.service;
 
 import com.zjgsu.tyt.task.client.UserServiceClient;
 import com.zjgsu.tyt.task.entity.Task;
+import com.zjgsu.tyt.task.event.TaskEventPublisher;
 import com.zjgsu.tyt.task.repository.TaskRepository;
 import org.springframework.stereotype.Service;
 
@@ -13,12 +14,15 @@ public class TaskService {
 
     private final TaskRepository taskRepository;
     private final UserServiceClient userServiceClient;
+    private final TaskEventPublisher taskEventPublisher;
 
     public TaskService(
             TaskRepository taskRepository,
-            UserServiceClient userServiceClient) {
+            UserServiceClient userServiceClient,
+            TaskEventPublisher taskEventPublisher) {
         this.taskRepository = taskRepository;
         this.userServiceClient = userServiceClient;
+        this.taskEventPublisher = taskEventPublisher;
     }
 
     public List<Task> findAll() {
@@ -53,6 +57,16 @@ public class TaskService {
         userServiceClient.validateUser(publisherId);
 
         Task task = new Task(title, description, reward, publisherId);
-        return taskRepository.save(task);
+        Task savedTask = taskRepository.save(task);
+
+        // 任务保存成功后，异步发布领域事件
+        taskEventPublisher.publishTaskCreated(
+                savedTask.getId(),
+                savedTask.getPublisherId(),
+                savedTask.getTitle(),
+                savedTask.getReward()
+        );
+
+        return savedTask;
     }
 }

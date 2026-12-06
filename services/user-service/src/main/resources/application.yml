@@ -33,6 +33,18 @@ spring:
         namespace: ${NACOS_NAMESPACE:}
         group: ${CAMPUSRUNNER_GROUP:CAMPUSRUNNER_GROUP}
 
+  rabbitmq:
+    host: ${RABBITMQ_HOST:rabbitmq}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:campusrunner}
+    password: ${RABBITMQ_PASSWORD}
+    template:
+      retry:
+        enabled: true
+        initial-interval: 1s
+        max-attempts: 3
+        multiplier: 2
+
 management:
   endpoints:
     web:

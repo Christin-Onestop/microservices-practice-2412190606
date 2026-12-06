@@ -39,6 +39,18 @@ spring:
                 connect-timeout: 2000
                 read-timeout: 3000
 
+  rabbitmq:
+    host: ${RABBITMQ_HOST:rabbitmq}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:campusrunner}
+    password: ${RABBITMQ_PASSWORD}
+    template:
+      retry:
+        enabled: true
+        initial-interval: 1s
+        max-attempts: 3
+        multiplier: 2
+
 management:
   endpoints:
     web:

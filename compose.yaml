@@ -198,7 +198,6 @@ services:
   task-service:
     build:
       context: ./services/task-service
-    container_name: campusrunner-task-service
     restart: unless-stopped
     depends_on:
       task-db:

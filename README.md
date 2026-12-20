@@ -1,514 +1,387 @@
-# 微服务实践课程仓库
+# CampusRunner 微服务实践课程仓库
 
 - 课程：微服务架构
 - 姓名：田漪婷
 - 学号：2412190606
-- 仓库用途：本仓库用于完成微服务课程的全部作业，包括需求分析、项目实现、测试、部署和文档整理。
+- 项目名称：**CampusRunner（校园跑腿服务平台）**
 
-## 项目概要
+本仓库记录 CampusRunner 从单体应用逐步演进为 Spring Cloud 微服务架构的全部迭代，包含源码、Docker Compose 编排、验证脚本与各周文档。
 
-- **项目名称：** CampusRunner（校园跑腿服务平台）
-- **项目简介：** 一个帮助大学生发布校园跑腿需求，并让有意愿的学生承接任务、获得兼职收入的平台。
-- **业务背景：** 大学生经常需要代取快递、代买饭、代送文件，但缺少统一、可信的平台。
-- **实际问题：** 需求信息分散在微信群中，接单效率较低，且缺少支付保障和信用评价机制。
-- **目标用户：** 有跑腿需求的学生、希望兼职接单的跑腿员，以及负责平台运营的管理员。
+## 一、项目简介
 
-主要用户需求：
+CampusRunner 是一个帮助大学生发布校园跑腿需求、让有意愿的学生接单并获得赏金的平台，典型场景包括代取快递、代买餐食、代送文件、代还图书等。
 
-- **发单：** 发布任务、支付赏金、查看任务进度、确认完成和评价。
-- **接单：** 浏览并承接任务、上传任务进度或完成凭证、查看收益。
-- **管理：** 审核任务、处理纠纷、管理用户和查看数据统计。
+| 角色 | 说明 | 主要需求 |
+|---|---|---|
+| 学生（发单方） | 有跑腿需求的学生 | 发布任务、支付赏金、查看进度、确认完成、评价 |
+| 跑腿员（接单方） | 愿意接单赚赏金的学生 | 浏览任务、抢单、上传凭证、查看收益 |
+| 平台管理员 | 平台运营与管理人员 | 用户管理、任务审核、纠纷处理、数据统计 |
 
-## 开发环境与运行要求
+## 二、当前实现状态（截至 week-12）
 
-当前阶段的后端工程位于仓库根目录的 `monolith/` 中。
+### 已实现
 
-- **Java：** JDK 25
-- **Spring Boot：** 4.0.8
-- **构建工具：** Maven Wrapper（使用项目自带的 `mvnw` 脚本）
-- **应用端口：** 8080
-- **配置文件：** `monolith/src/main/resources/application.yml`
+- `monolith/`：第 3～5 周的单体应用（用户、任务实体，JPA + MySQL，创建/查询/抢单接口，Dockerfile），保留作为演进对照。
+- 微服务拆分：`user-service`、`task-service`、`payment-service`、`gateway-service`，每个服务独立 Maven 工程、独立 MySQL 数据库。
+- 服务注册与发现：Nacos Discovery（服务分组 `CAMPUSRUNNER_GROUP`）。
+- 配置中心与多环境：Nacos Config（`dev` / `test` 两套 Profile 与 Group），`/actuator/info` 展示配置来源与版本，支持 `maintenance-mode` 动态配置。
+- 网关：Spring Cloud Gateway（WebFlux），统一暴露 `8080`，路由到三个业务服务。
+- 认证鉴权：JWT 登录签发与校验、BCrypt 密码存储、ADMIN 角色校验、清理并重写身份请求头防伪造。
+- 访问隔离：Docker Compose 中仅 Gateway 发布宿主机端口，业务服务不再直接对外暴露。
+- 跨服务调用：`task-service` 通过 OpenFeign + LoadBalancer 调用 `user-service` 校验发布者是否存在。
+- 消息队列：RabbitMQ Topic Exchange 传递 `TaskPublished` 领域事件，`task-service` 生产、`user-service` 消费。
+- 实例扩容与负载均衡：`user-service` 双实例、`task-service` 通过 `--scale` 多实例，共享同一数据库，响应头 `X-Task-Service-Instance` 标识处理实例。
+- 验证脚本：`scripts/` 下的鉴权、配置中心、消息、扩容等测试脚本。
 
-检查 Java 版本：
+### 尚未实现（后续迭代计划）
 
-```bash
-java -version
+- 完整业务闭环：任务抢单/状态流转、订单模型、赏金冻结/解冻/结算、确认完成、退款、超时处理。
+- 通知、评价、信用分、纠纷/申诉、管理后台等模块（RabbitMQ 目前仅验证事件投递与消费，不落库）。
+- 缓存与分布式锁（Redis）、熔断限流（Resilience4j）、分布式事务（Seata/本地消息表）。
+- 可观测性：Prometheus、Grafana、Micrometer Tracing、Zipkin。
+- 真实第三方支付、短信/推送等不属于课程实现范围。
+
+## 三、技术栈
+
+| 类别 | 选型 |
+|---|---|
+| 语言与框架 | Java 25、Spring Boot 4.0.8、Spring Cloud 2025.1.0 |
+| 微服务治理 | Spring Cloud Alibaba 2025.1.0.0（Nacos Discovery + Config） |
+| 网关 | Spring Cloud Gateway WebFlux、LoadBalancer |
+| 服务调用 | OpenFeign；`RestTemplate`（`monolith` 阶段） |
+| 认证安全 | JJWT 0.12.6、Spring Security（BCrypt） |
+| 消息 | Spring AMQP、RabbitMQ 4.3.6（management） |
+| 持久化 | Spring Data JPA、MySQL 8.4.11（H2 用于测试） |
+| 注册/配置中心 | Nacos Server v3.2.4（开启鉴权） |
+| 构建部署 | Maven Wrapper、Docker 多阶段构建、Docker Compose |
+
+## 四、总体架构
+
+```mermaid
+flowchart TD
+    Client[客户端 / curl] -->|HTTP :8080 + Bearer JWT| GW[gateway-service :8080<br/>JWT 校验 · 路由 · 身份头重写]
+
+    GW -->|/api/auth/**<br/>/api/users/**<br/>/api/admin/**| US1[user-service :8081]
+    GW -->|lb://user-service| US2[user-service-2 :8081]
+    GW -->|lb://task-service| TS[task-service :8082<br/>可 --scale 多实例]
+    GW -->|lb://payment-service| PS[payment-service :8083]
+
+    TS -->|OpenFeign GET /api/users/{id}| US1
+    TS -->|OpenFeign GET /api/users/{id}| US2
+    TS -->|发布 TaskPublished 事件| MQ[(RabbitMQ<br/>campusrunner.task.exchange)]
+    MQ -->|路由键 task.published| US1
+    MQ -->|队列 campusrunner.user.task-published.queue| US2
+
+    US1 --> UDB[(MySQL<br/>campusrunner_user_db)]
+    US2 --> UDB
+    TS --> TDB[(MySQL<br/>campusrunner_task_db)]
+    PS --> PDB[(MySQL<br/>campusrunner_payment_db)]
+
+    NACOS[Nacos :8848 / 控制台 :8080→18081] -.->|注册发现 + 配置| GW
+    NACOS -.-> US1
+    NACOS -.-> US2
+    NACOS -.-> TS
+    NACOS -.-> PS
 ```
 
-请确保命令输出的 Java 版本为 25。项目提供 Maven Wrapper，通常不需要另外安装 Maven。
-
-## 项目结构
+## 五、目录结构
 
 ```text
 .
 ├── README.md
+├── compose.yaml                  # 当前完整微服务编排
+├── compose.yaml.week09.bak       # 历史备份（网关/鉴权改造前）
+├── compose.yaml.week12-backup    # 历史备份（扩容改造前）
+├── .env.example                  # 环境变量模板（复制为 .env 后填写）
 ├── docs/
-│   └── project-proposal.md
-└── monolith/
-    ├── pom.xml
-    ├── mvnw
-    ├── mvnw.cmd
-    └── src/
-        ├── main/
-        │   ├── java/
-        │   └── resources/
-        │       └── application.yml
-        └── test/
-            └── java/
+│   ├── project-proposal.md       # 选题与业务规划
+│   ├── microservices-design.md   # 拆分设计
+│   ├── service-communication.md  # 跨服务调用设计
+│   ├── configuration.md          # Nacos 配置中心与多环境
+│   ├── database.md               # 持久化与表设计
+│   ├── messaging.md              # RabbitMQ 事件设计
+│   ├── security.md               # 网关鉴权设计
+│   └── homework/week-01 ~ week-12/  # 各周作业说明与截图
+├── monolith/                     # 第 3～5 周单体工程（保留）
+├── services/
+│   ├── user-service/             # 用户、认证、管理员接口、事件消费
+│   ├── task-service/             # 任务发布/查询、Feign 校验、事件生产
+│   ├── payment-service/          # 支付记录基础 CRUD
+│   └── gateway-service/          # 统一网关、JWT 鉴权
+└── scripts/
+    ├── auth-test.sh              # 网关鉴权测试
+    ├── config-test.sh            # Nacos 配置中心测试
+    ├── message-test.sh           # RabbitMQ 事件测试
+    ├── scaling-test.sh           # task-service 扩容/故障转移/缩容测试
+    ├── smoke-test.sh             # 早期冒烟测试（端口假设已过时，见第十节）
+    └── e2e-test.sh               # 早期端到端测试（端口假设已过时，见第十节）
 ```
 
-## 启动与测试
+## 六、服务清单
 
-以下命令均从仓库根目录执行。
+| 服务 | 目录 | 容器内端口 | 宿主机端口 | 数据库 | 当前职责 |
+|---|---|---:|---:|---|---|
+| `gateway-service` | `services/gateway-service` | 8080 | `8080` | 无 | 唯一对外入口；JWT 校验、角色控制、路由转发、身份头防伪造 |
+| `user-service`（`user-service` / `user-service-2` 双实例） | `services/user-service` | 8081 | 不发布 | `campusrunner_user_db` / `users` | 登录签发 JWT、用户查询、管理员查看用户列表、消费任务发布事件 |
+| `task-service` | `services/task-service` | 8082 | 不发布 | `campusrunner_task_db` / `tasks` | 任务列表/详情/创建；创建前经 Feign 校验发布者；发布事件；支持多实例扩容 |
+| `payment-service` | `services/payment-service` | 8083 | 不发布 | `campusrunner_payment_db` / `payments` | 支付记录创建、查询 |
+| `app`（单体对照） | `monolith` | 8080 | `18080` | `campusrunner` | 第 3～5 周单体版本（含任务抢单逻辑） |
 
-### 启动应用
+基础设施：
+
+| 组件 | 镜像 | 宿主机端口 | 说明 |
+|---|---|---|---|
+| Nacos | `nacos/nacos-server:v3.2.4` | `18081`（控制台）、`18848`（HTTP）、`19848`（gRPC） | standalone，开启鉴权 |
+| RabbitMQ | `rabbitmq:4.3.6-management` | `5672`、`15672`（管理台） | 事件消息 |
+| MySQL | `mysql:8.4.11` × 4 | 不发布 | 单体库 + 三个服务各自的库容器 |
+
+持久化命名卷：`mysql_data`、`user_db_data`、`task_db_data`、`payment_db_data`、`nacos_data`、`nacos_logs`、`rabbitmq_data`。
+
+## 七、核心机制说明
+
+### 1. 认证与鉴权
+
+1. `POST /api/auth/login` 提交用户名、密码，由 `user-service` 使用 BCrypt 校验后签发 JWT（`sub`、`role`、`iat`、`exp`，默认有效期 3600 秒）。
+2. Gateway 的 `JwtAuthenticationFilter` 对其它 `/api/**` 请求校验 `Authorization: Bearer <token>`，缺失或无效返回 `401`。
+3. `/api/admin/**` 要求 `role=ADMIN`，否则返回 `403`。
+4. Gateway 先移除客户端传入的 `X-User-Id`、`X-Username`、`X-User-Role`、`X-Gateway-User`、`X-Gateway-Role`，再使用校验后的 Token 信息重写身份请求头。
+5. 演示账号：启动 `user-service` 时由 `DemoUserInitializer` 创建 `student01`（`STUDENT`）与 `admin01`（`ADMIN`），密码取自环境变量 `AUTH_DEMO_STUDENT_PASSWORD`、`AUTH_DEMO_ADMIN_PASSWORD`。
+
+### 2. 跨服务调用（创建任务校验发布者）
+
+- 调用方 `task-service` → 被调用方 `user-service`，`@FeignClient(name = "user-service")` + Nacos 服务发现 + LoadBalancer。
+- 业务入口 `POST /api/tasks`：先校验标题、赏金、发布者 ID，再调用 `GET /api/users/{id}` 验证发布者。
+- 用户不存在返回 `404`；`user-service` 无可用实例或调用超时/不可用返回 `503`；其它下游异常返回 `502`。校验失败时不会保存任务。
+
+### 3. RabbitMQ 领域事件
+
+| 项目 | 值 |
+|---|---|
+| 事件 | `TaskPublished`（`eventType=TaskPublished`，JSON） |
+| 生产者 | `task-service`（任务保存成功后发布，发送异常仅记录日志不影响主流程） |
+| 消费者 | `user-service`（`TaskPublishedListener` 记录消费日志） |
+| Exchange | `campusrunner.task.exchange`（Topic，持久化） |
+| Routing Key | `task.published` |
+| Queue | `campusrunner.user.task-published.queue`（持久化） |
+
+消息 JSON 字段：`eventId`、`eventType`、`occurredAt`、`taskId`、`publisherId`、`title`、`reward`。
+
+### 4. 配置中心与多环境
+
+- 每个服务通过 `spring.config.import: optional:nacos:<服务名>-<profile>.yaml?refreshEnabled=true` 导入配置。
+- 环境由 `SPRING_PROFILES_ACTIVE`（`dev` / `test`）与 `CAMPUSRUNNER_CONFIG_GROUP`（`CAMPUSRUNNER_DEV` / `CAMPUSRUNNER_TEST`）控制。
+- Nacos 中的 Data ID：`user-service-dev.yaml`、`task-service-dev.yaml`、`payment-service-dev.yaml`、`gateway-service-dev.yaml`（`test` 同理）。
+- `GET /actuator/info` 返回 `campusrunnerConfig.source`（如 `nacos-dev` / `nacos-test`）、`revision`；`user-service` 额外返回 `maintenanceMode`（对应配置项 `campusrunner.config.maintenance-mode`）。
+- 数据库密码、JWT 密钥、演示账号密码等敏感信息不放入 Nacos，只通过环境变量注入。
+
+可在 Nacos 控制台为各服务创建如下配置（以 `user-service-dev.yaml` 为例）：
+
+```yaml
+campusrunner:
+  config:
+    source: nacos-dev
+    revision: dev-001
+    maintenance-mode: false
+logging:
+  level:
+    root: DEBUG
+```
+
+### 5. 多实例扩容
+
+- `user-service` 与 `user-service-2` 在编排中静态定义两个副本，共享 `user-db`。
+- `task-service` 不设置 `container_name`，可通过 `docker compose up -d --scale task-service=N task-service` 动态扩缩容，共享 `task-db`。
+- `InstanceIdentityFilter` 为每个任务服务响应写入 `X-Task-Service-Instance: <容器IP>/<主机名>`，用于验证 Gateway 的请求分配与故障转移。
+
+## 八、接口一览（统一经 Gateway `http://localhost:8080`）
+
+除登录外均需请求头 `Authorization: Bearer <token>`。
+
+| 方法 | 路径 | 网关路由 | 说明 |
+|---|---|---|---|
+| POST | `/api/auth/login` | user-service | 登录，返回 JWT；无需 Token |
+| GET | `/api/users/{id}` | user-service | 查询用户；不存在返回 404 |
+| GET | `/api/admin/users` | user-service | 管理员查看用户列表；仅 ADMIN |
+| GET | `/api/tasks` | task-service | 任务列表 |
+| GET | `/api/tasks/{id}` | task-service | 任务详情；不存在返回 404 |
+| POST | `/api/tasks` | task-service | 创建任务：`{title, description, reward, publisherId}`；成功 201 |
+| GET | `/api/payments` | payment-service | 支付记录列表 |
+| GET | `/api/payments/{id}` | payment-service | 支付记录详情 |
+| POST | `/api/payments` | payment-service | 创建支付记录：`{taskId, payerId, payeeId, amount}`；成功 201 |
+| GET | `/actuator/health` | 各服务自身 | 健康检查（Gateway 端口亦可访问） |
+
+登录示例：
 
 ```bash
-cd monolith
-./mvnw spring-boot:run
+curl -sS -X POST http://localhost:8080/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"student01","password":"<AUTH_DEMO_STUDENT_PASSWORD>"}'
 ```
 
-应用启动后，默认监听 `http://localhost:8080`。请保持启动终端运行，再通过浏览器或 `curl` 访问接口。
-
-Windows PowerShell 可在 `monolith/` 目录下运行：
-
-```powershell
-.\mvnw.cmd spring-boot:run
-```
-
-### 运行测试
-
-在仓库根目录执行：
+创建任务示例：
 
 ```bash
-cd monolith
-./mvnw test
+curl -i -X POST http://localhost:8080/api/tasks \
+  -H "Authorization: Bearer <TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{"title":"代取快递","description":"菜鸟驿站取件","reward":8,"publisherId":1}'
 ```
 
-测试通过时，Maven 应输出 `BUILD SUCCESS`。当前的 `MonolithApplicationTests` 使用 `@SpringBootTest` 和 `contextLoads` 测试方法，验证 Spring 应用上下文能够正常加载。
+> 说明：业务服务（8081/8082/8083）在 Compose 中不发布宿主机端口，只能通过 Gateway 访问；若在容器内调试，可使用 `docker compose exec <service> curl ...`。
 
-### 停止应用
+## 九、快速开始
 
-在运行 `spring-boot:run` 的终端中按 `Ctrl + C`。
+### 1. 环境要求
 
-## 运行状态接口
+- JDK 25（本地运行测试需要；Docker 构建镜像内已包含）
+- Docker Desktop / Docker Engine + Docker Compose v2
+- `curl`、`bash`（脚本运行需要，`scaling-test.sh` 另需 `jq`，登录脚本需 `python3`）
 
-### 问候接口
-
-- **请求方法：** `GET`
-- **访问地址：** `http://localhost:8080/api/hello`
-- **用途：** 验证自定义 HTTP 接口可以正常访问。
-- **预期响应正文：**
-
-```text
-CampusRunner is running!
-```
-
-使用 `curl` 验证：
-
-```bash
-curl -i http://localhost:8080/api/hello
-```
-
-### 跑腿任务列表
-
-curl -i http://localhost:8080/api/tasks
-
-任务列表以 JSON 数组形式返回；如果尚无任务，预期返回空数组 []。
-
-### 健康检查接口
-
-- **请求方法：** `GET`
-- **访问地址：** `http://localhost:8080/actuator/health`
-- **用途：** 检查 Spring Boot 应用健康状态。
-- **预期结果：** 返回 JSON，且其中的 `status` 字段为 `UP`。
-
-使用 `curl` 验证：
-
-```bash
-curl -i http://localhost:8080/actuator/health
-```
-
-当前配置会暴露 Actuator 的 `health` 和 `info` Web 端点。健康检查的详细响应可能包含磁盘空间等组件状态。
-
-## 项目功能与总体目标
-
-以下是 CampusRunner 的**整体规划目标**，并不代表这些功能已经在当前版本中实现。
-
-- 完成校园跑腿最小业务闭环：注册登录 → 发布任务 → 抢单 → 创建订单 → 模拟支付 → 完成确认。
-- 逐步进行微服务拆分：用户、任务、订单、支付、通知等服务，以及 API 网关。
-- 完成服务治理：Nacos、Gateway、OpenFeign、LoadBalancer、Resilience4j。
-- 探索分布式能力：RabbitMQ/Kafka、Seata/本地消息表、Redis 分布式锁。
-- 完成可观测与部署：Zipkin、Prometheus、Grafana、Docker Compose。
-
-### 适用场景
-
-校园内代取快递、代买餐食、代送物品、代还图书等。适用于快递集中到达、天气恶劣、课程冲突、考试周等学生不便亲自处理事务的场景，也适用于校园内小团队或学生组织内部的互助跑腿场景。
-
-### 主要用户角色及需求
-
-| 角色 | 说明 | 主要需求 |
-|---|---|---|
-| 学生（发单方） | 有跑腿需求的学生 | 发布任务、支付、查看进度、确认完成、评价 |
-| 跑腿员（接单方） | 愿意接单赚赏金的学生 | 浏览任务、抢单、上传凭证、查看收益 |
-| 平台管理员 | 平台运营与管理人员 | 用户管理、任务审核、纠纷处理、数据统计 |
-
-### 计划中的功能模块
-
-- **用户模块：** 注册、登录、退出、校园认证（模拟）、个人信息管理、角色切换（发单/接单）、联系方式管理、信用分查询、收货/送达地址管理。
-- **任务模块：** 发布任务、任务分类、设置赏金、任务大厅、搜索与筛选、任务详情、抢单/接单、任务状态流转、上传完成凭证、取消任务、任务超时处理。
-- **订单模块：** 订单创建、订单状态管理、订单查询、订单详情、超时未支付取消、超时未确认自动确认、取消/退款记录、纠纷记录。
-- **支付模块：** 模拟支付、模拟钱包、支付冻结、支付解冻、退款、交易流水、收益查询、提现（模拟）。
-- **通知模块：** 站内信、任务状态变更通知、抢单通知、支付结果通知、超时提醒、系统公告、评价提醒。
-- **评价模块：** 双向评价、评分、文字评价、评价列表、信用分计算、举报与申诉。
-- **管理模块：** 用户管理、任务审核、分类管理、纠纷处理、数据统计、公告管理、信用体系管理、运营报表。
-
-### 核心业务流程（规划）
-
-```mermaid
-sequenceDiagram
-    participant S as 学生(发单方)
-    participant G as API网关
-    participant U as 用户服务
-    participant T as 任务服务
-    participant P as 支付服务
-    participant R as 跑腿员
-    participant N as 通知服务
-    participant E as 评价服务
-
-    S->>G: 发布任务并支付赏金
-    G->>U: 校验用户身份
-    U-->>G: 身份有效
-    G->>T: 创建任务
-    T->>P: 请求冻结赏金
-    P-->>T: 冻结成功
-    T->>N: 发送任务发布通知
-    N-->>R: 推送新任务
-    R->>G: 抢单
-    G->>T: 抢单请求
-    T-->>R: 抢单成功，任务进入进行中
-    R->>T: 完成任务并上传凭证
-    T->>N: 通知发单方确认
-    N-->>S: 待确认通知
-    S->>G: 确认完成
-    G->>T: 确认完成
-    T->>P: 解冻赏金并转账给跑腿员
-    P-->>T: 转账成功
-    T->>E: 触发评价
-    E-->>S: 邀请评价跑腿员
-    E-->>R: 邀请评价发单方
-```
-
-## 当前实现状态
-
-### 当前阶段已实现
-
-- Spring Boot 工程初始化，工程位于 `monolith/`。
-- 使用 Java 25、Spring Boot 4.0.8 和 Maven Wrapper。
-- 使用 `application.yml` 配置应用名称、端口及 Actuator 端点。
-- 提供 `GET /api/hello` 问候接口。
-- 提供 `GET /actuator/health` 健康检查接口。
-- 使用 `@SpringBootTest` 的 `contextLoads` 测试验证 Spring 应用上下文。
-- 已运行 `./mvnw test`，并确认测试结果为 `BUILD SUCCESS`。
-
-### 当前尚未实现的业务能力
-
-当前版本主要用于验证工程能够启动、接口能够访问以及测试能够通过，**尚未实现 CampusRunner 的核心业务功能**，包括：
-
-- 用户注册、登录、校园认证和角色管理。
-- 跑腿任务发布、任务浏览、抢单及任务状态流转。
-- 订单创建、订单管理和订单超时处理。
-- 模拟支付、赏金冻结与解冻、退款和交易流水。
-- 站内通知、任务状态通知和超时提醒。
-- 双向评价、信用分计算、举报与申诉。
-- 管理员后台、任务审核、纠纷处理和数据统计。
-- 业务实体、Service、Repository、数据库持久化。
-- 微服务拆分、API 网关、服务注册发现、消息队列、分布式事务和 Docker Compose 编排。
-
-以上内容是后续迭代计划，不属于当前阶段的已交付功能。
-
-## 暂不实现内容
-
-- 真实第三方支付对接（微信/支付宝）。
-- 真实短信、邮件、推送通知。
-- 真实地图导航、定位、骑手轨迹。
-- 跨校服务、多校区复杂调度。
-- 复杂推荐算法、智能定价、风控模型。
-- 高并发、海量数据下的性能优化。
-- Kubernetes 生产级集群部署。
-
-## 后续可扩展方向
-
-- **服务拆分：** 从单体逐步拆分为用户服务、任务服务、订单服务、支付服务、通知服务、评价服务。
-- **服务治理：** Nacos Discovery 服务注册发现、Nacos Config 配置中心、Spring Cloud Gateway 网关、LoadBalancer 负载均衡、OpenFeign 声明式调用、Resilience4j 断路器。
-- **消息：** RabbitMQ / Kafka 实现异步通知、任务状态变更、超时延迟消息和服务解耦。
-- **事务：** Seata 分布式事务，保证支付、订单、任务状态一致性。
-- **缓存：** Redis 缓存热门任务、用户信用分，并通过分布式锁处理并发抢单。
-- **监控：** Prometheus + Grafana + Micrometer Tracing + Zipkin，实现指标监控与链路追踪。
-- **部署：** Docker Compose 本地编排，后续可扩展 Kubernetes、CI/CD、蓝绿部署。
-- **安全：** API 网关鉴权、服务间加密通信、零信任架构、操作审计。
-
-## 运行方式
-
-### 启动单体应用
-
-cd monolith
-./mvnw spring-boot:run
-
-### 验证接口
-
-- GET http://localhost:8080/api/hello
-- GET http://localhost:8080/actuator/health
-
-默认端口为 8080。如需修改端口，可在 `monolith/src/main/resources/application.yml` 中调整 `server.port`。
-
-## Docker Compose 部署
-
-### 环境要求
-
-- Docker Desktop，且 Docker Engine 正常运行。
-- Docker Compose v2 或兼容版本。
-- 项目使用 Java 25 和 Maven 构建；Docker 多阶段构建会在容器内完成应用打包。
-
-### 配置环境变量
-
-首次运行时，在项目根目录执行：
+### 2. 配置 `.env`
 
 ```bash
 cp .env.example .env
 ```
 
-根据本地环境修改 `.env` 中的数据库用户名、密码、数据库名称和应用端口。还需要设置 JWT 密钥、演示账号密码、Nacos 认证信息以及运行环境。`.env.example` 中的 `CHANGE_ME` 均为占位值，首次运行前必须替换为自己的配置。
+按实际环境替换 `.env` 中所有占位值，重点包括：
 
-主要环境变量说明：
+| 变量 | 用途 |
+|---|---|
+| `SPRING_PROFILES_ACTIVE`、`CAMPUSRUNNER_CONFIG_GROUP` | 运行环境（`dev`/`test` 与对应 Group） |
+| `JWT_SECRET` | JWT HMAC 密钥（Gateway 与 user-service 共用），需为足够长度的 Base64 随机串 |
+| `AUTH_DEMO_STUDENT_PASSWORD`、`AUTH_DEMO_ADMIN_PASSWORD` | 演示账号密码 |
+| `NACOS_USERNAME`、`NACOS_PASSWORD`、`NACOS_AUTH_TOKEN`、`NACOS_AUTH_IDENTITY_KEY`、`NACOS_AUTH_IDENTITY_VALUE` | Nacos 鉴权配置 |
+| `RABBITMQ_USER`、`RABBITMQ_PASSWORD` | RabbitMQ 账号 |
+| `USER_DB_*`、`TASK_DB_*`、`PAYMENT_DB_*`、`MYSQL_*` | 各数据库名称、账号与密码 |
 
-| 变量 | 用途 | 示例值 |
-|---|---|---|
-| `SPRING_PROFILES_ACTIVE` | Spring 运行环境 | `dev` 或 `test` |
-| `CAMPUSRUNNER_CONFIG_GROUP` | Nacos 配置分组 | `CAMPUSRUNNER_DEV` 或 `CAMPUSRUNNER_TEST` |
-| `JWT_SECRET` | JWT 签名密钥 | 本地自行生成的随机密钥 |
-| `AUTH_DEMO_STUDENT_PASSWORD` | 演示学生账号密码 | 本地自行设置 |
-| `AUTH_DEMO_ADMIN_PASSWORD` | 演示管理员账号密码 | 本地自行设置 |
-| `NACOS_PASSWORD`、`NACOS_AUTH_TOKEN` | Nacos 认证凭据 | 本地自行设置 |
+`.env` 已加入 `.gitignore`，请勿提交真实密钥。
 
-本地配置步骤：
+### 3. 启动
 
-1. 复制 `.env.example` 为 `.env`。
-2. 将所有 `CHANGE_ME` 占位值替换为自己的配置，尤其是 JWT 密钥、账号密码和 Nacos 认证凭据。
-3. 根据运行目的设置 `SPRING_PROFILES_ACTIVE` 和 `CAMPUSRUNNER_CONFIG_GROUP`。
-4. 执行 `docker compose up -d --build` 启动服务。
-
-真实密码和密钥只保存在本地 `.env` 文件中，不要提交到 Git 仓库。
-
-### 构建并启动
-
-在项目根目录执行：
-
-```bash
-docker compose up -d --build
-```
-
-查看服务状态：
-
-```bash
-docker compose ps
-```
-
-查看应用日志：
-
-```bash
-docker compose logs -f app
-```
-
-按 `Ctrl + C` 可退出日志查看，不会停止容器。
-
-### 接口验证
-
-健康检查：
-
-```bash
-curl -i http://localhost:8080/actuator/health
-```
-
-查询任务列表：
-
-```bash
-curl -i http://localhost:8080/api/tasks
-```
-
-查询指定任务：
-
-```bash
-curl -i http://localhost:8080/api/tasks/1
-```
-
-以上任务查询示例中的 ID 需要对应数据库中实际存在的任务记录。
-
-### 停止服务
-
-停止并移除容器和 Compose 网络：
-
-```bash
-docker compose down
-```
-
-MySQL 数据保存在命名卷 `mysql_data` 中。普通的 `docker compose down` 不会删除该数据卷；不要使用 `docker compose down -v`，除非确实要删除持久化数据。
-
-### 配置文件说明
-
-- `compose.yaml`：定义 Spring Boot 应用和 MySQL 服务、端口映射、环境变量、健康检查及数据卷。
-- `monolith/Dockerfile`：使用多阶段构建生成并运行 Spring Boot JAR。
-- `monolith/.dockerignore`：排除构建产物、IDE 配置和环境变量文件等不需要的内容。
-- `.env.example`：环境变量模板。
-- `.env`：本地环境配置，不应提交到版本控制。
-
-### 验证结果
-
-本次部署验证中，应用和 MySQL 容器均正常运行，MySQL 健康检查通过。健康检查接口返回 HTTP 200，任务列表和单条任务查询接口均返回 HTTP 200。执行 `docker compose down` 并重新启动后，之前创建的任务仍然可以查询，验证了 MySQL 命名卷的数据持久化能力。
-
-## 微服务注册发现与测试
-
-### 1. 环境准备
-
-项目使用 Docker Compose 部署 Nacos 和三个业务微服务。启动前需要确保 Docker Engine 和 Docker Compose 正常运行。
-
-首次运行时，在仓库根目录执行：
-
-```bash
-cp .env.example .env
-```
-
-根据本地环境填写 `.env` 中的数据库配置和 Nacos 安全配置，包括管理员密码、Token 和 Server Identity。真实密钥只保存在本地 `.env` 文件中，不要提交到 Git 仓库。
-
-### 2. 启动 Nacos
-
-首先单独启动 Nacos：
+首次启动先单独启动 Nacos，并访问 `http://localhost:18081` 完成管理员密码初始化：
 
 ```bash
 docker compose up -d nacos
 ```
 
-Nacos 控制台地址：
-
-```text
-http://localhost:18081
-```
-
-首次启动时，通过控制台完成管理员密码初始化。初始化完成后，再启动业务微服务。
-
-Nacos 使用以下端口：
-
-- 控制台：18081
-- 服务端 HTTP：18848
-- SDK gRPC：19848
-
-### 3. 启动三个业务微服务
-
-在仓库根目录执行：
+随后启动基础设施与微服务：
 
 ```bash
-docker compose up -d --build user-service task-service payment-service
+docker compose up -d --build
 ```
 
-查看容器状态：
+也可以按需启动指定服务：
+
+```bash
+docker compose up -d --build mysql rabbitmq nacos \
+  user-service user-service-2 task-service payment-service gateway-service
+```
+
+> 注意：`task-service`、`payment-service` 未声明对 `nacos` 的依赖，`gateway-service` 仅等待 `nacos` 启动而非健康，请确保 Nacos 已就绪后再访问；各数据库与 RabbitMQ 通过健康检查后再启动对应服务。
+
+查看状态与日志：
 
 ```bash
 docker compose ps
+docker compose logs -f gateway-service user-service task-service payment-service
 ```
 
-查看服务日志：
+### 4. 验证
 
 ```bash
-docker compose logs -f user-service task-service payment-service
+# 网关健康检查
+curl -i http://localhost:8080/actuator/health
+
+# 未携带 Token 访问受保护接口，预期 401
+curl -i http://localhost:8080/api/tasks
 ```
 
-按 `Ctrl + C` 可以退出日志查看，不会停止容器。
+再按第八节先登录获取 Token，验证任务、支付与管理员接口。
 
-### 4. 查看 Nacos 服务注册情况
-
-打开：
-
-```text
-http://localhost:18081
-```
-
-登录后进入服务列表，检查以下三个服务是否成功注册：
-
-- `user-service`
-- `task-service`
-- `payment-service`
-
-三个服务使用统一的服务分组 `CAMPUSRUNNER_GROUP`。正常情况下，每个服务应显示一个健康实例。
-
-### 5. 跨服务调用验证
-
-task-service 创建任务时，会通过 Nacos 服务发现获取 user-service 实例，并调用用户查询接口验证发单用户是否存在。
-
-示例请求：
+### 5. 停止与清理
 
 ```bash
-curl -i -X POST http://localhost:8082/api/tasks \
-  -H "Content-Type: application/json" \
-  -d '{
-    "title": "Nacos服务发现验证",
-    "description": "测试跨服务调用",
-    "reward": 8,
-    "publisherId": 1
-  }'
+docker compose down          # 停止并移除容器与网络，保留命名卷数据
+docker compose down -v       # 仅在确实需要清空数据库/Nacos/RabbitMQ 数据时使用
 ```
 
-预期结果：返回 HTTP 201，任务创建成功。
+## 十、测试
 
-如果发单用户不存在，接口返回 HTTP 400；如果 user-service 没有可用实例，接口返回 HTTP 503。
-
-### 6. 冒烟测试
+### 1. 各服务单元测试（H2 + Mockito，不需要启动 MySQL/Nacos）
 
 在仓库根目录执行：
 
 ```bash
-bash scripts/smoke-test.sh
-```
+# 单体
+bash monolith/mvnw -f monolith/pom.xml test
 
-脚本会检查 Nacos 控制台 HTTP 地址，以及三个业务微服务的 Actuator 健康检查接口。全部通过后显示：
-
-```text
-===== 所有检查通过！ =====
-```
-
-注意：冒烟测试只验证控制台和业务服务健康状态，不能代替跨服务业务调用测试。
-
-### 7. 各微服务独立测试
-
-三个服务均使用 H2 内存数据库进行持久化测试，业务单元测试通过 Mockito 模拟 Repository 或远程服务调用，不需要启动真实 MySQL 和 Nacos。
-
-在仓库根目录分别执行：
-
-**user-service**
-
-```bash
+# 用户服务
 bash monolith/mvnw -f services/user-service/pom.xml test
-```
 
-**task-service**
-
-```bash
+# 任务服务
 bash monolith/mvnw -f services/task-service/pom.xml test
-```
 
-**payment-service**
-
-```bash
+# 支付服务
 bash monolith/mvnw -f services/payment-service/pom.xml test
 ```
 
-测试通过时，Maven 应输出 `BUILD SUCCESS`。
+> `gateway-service` 暂无独立单元测试用例。
 
-### 8. 停止微服务与 Nacos
+### 2. 集成验证脚本
 
-停止并移除容器：
+以下脚本针对当前 Compose 编排（经 Gateway `8080` 访问、读取 `.env`），需先启动全部服务并配置好 Nacos 配置：
 
-```bash
-docker compose down
-```
+| 脚本 | 用法 | 验证内容 |
+|---|---|---|
+| `scripts/auth-test.sh` | `bash scripts/auth-test.sh` | 未登录 401、学生登录 200、访问任务 200、学生访问管理接口 403、管理员访问 200 |
+| `scripts/config-test.sh` | `bash scripts/config-test.sh dev [true\|false]` | 通过 `docker compose exec` 读取各服务 `/actuator/info`，校验配置来源、revision、user-service 维护模式；`test` 环境同理（`dev` 下 user-service 期望 `dev-002`、其余 `dev-001`；`test` 下均为 `test-001`） |
+| `scripts/message-test.sh` | `bash scripts/message-test.sh` | 管理员取用户列表 → 学生发布任务 → 在 user-service 日志中确认消费到对应 `taskId` 的 `TaskPublished` 事件 |
+| `scripts/scaling-test.sh` | `bash scripts/scaling-test.sh` | 要求开始时仅 1 个 task-service 实例：单实例基线 → 扩到 2 实例并经 `X-Task-Service-Instance` 验证请求分配 → 停止原实例验证故障转移 → 恢复并缩容至 1 实例验证数据一致性 |
 
-该命令不会删除命名数据卷。若需要清除持久化数据，才使用 `docker compose down -v`，请谨慎操作。
+**历史脚本说明（已与当前编排不一致）：**
+
+- `scripts/smoke-test.sh` 直接访问 `http://localhost:8081/8082/8083/actuator/health`；
+- `scripts/e2e-test.sh` 直接访问 8082 创建任务，并依赖 `http://localhost:18082` 访问第二个 user-service 实例。
+
+这两个脚本编写于第 6～7 周（服务仍发布宿主机端口时）。第 9 周引入网关与端口隔离后，8081/8082/8083 不再映射到宿主机，`user-service-2` 也未配置 18082 映射，因此**在当前 `compose.yaml` 下不能直接运行**，需要改为经 Gateway 访问（并补充 JWT Token 与管理员角色要求）或临时发布端口后再使用。
+
+## 十一、环境变量速查（`.env.example`）
+
+| 分类 | 变量 |
+|---|---|
+| 运行环境 | `SPRING_PROFILES_ACTIVE`、`CAMPUSRUNNER_CONFIG_GROUP` |
+| 单体数据库 | `MYSQL_DATABASE`、`MYSQL_USER`、`MYSQL_PASSWORD`、`MYSQL_ROOT_PASSWORD` |
+| 用户服务数据库 | `USER_DB_NAME`、`USER_DB_USER`、`USER_DB_PASSWORD`、`USER_DB_ROOT_PASSWORD` |
+| 任务服务数据库 | `TASK_DB_NAME`、`TASK_DB_USER`、`TASK_DB_PASSWORD`、`TASK_DB_ROOT_PASSWORD` |
+| 支付服务数据库 | `PAYMENT_DB_NAME`、`PAYMENT_DB_USER`、`PAYMENT_DB_PASSWORD`、`PAYMENT_DB_ROOT_PASSWORD` |
+| Nacos | `NACOS_USERNAME`、`NACOS_PASSWORD`、`NACOS_NAMESPACE`、`NACOS_SERVER_ADDR`、`NACOS_AUTH_TOKEN`、`NACOS_AUTH_IDENTITY_KEY`、`NACOS_AUTH_IDENTITY_VALUE`、`CAMPUSRUNNER_GROUP` |
+| 认证 | `JWT_SECRET`、`AUTH_DEMO_STUDENT_PASSWORD`、`AUTH_DEMO_ADMIN_PASSWORD` |
+| RabbitMQ | `RABBITMQ_USER`、`RABBITMQ_PASSWORD` |
+
+## 十二、各周演进记录
+
+| 周次 | 主要内容 | 提交日期 |
+|---|---|---|
+| week-01 | 环境检查与微服务概念回答 | 2026-09-16 |
+| week-02 | 选题、业务规划与功能模块设计 | 2026-09-27 |
+| week-03 | 搭建单体的 Spring Boot 工程（`/api/hello`、Actuator） | 2026-10-15 |
+| week-04 | 单体任务 API（创建、列表、详情、抢单）与分层测试 | 2026-10-25 |
+| week-05 | 单体 Docker 化与 MySQL 持久化 | 2026-10-25 |
+| week-06 | 拆分 user/task/payment 三个服务、独立数据库、跨服务调用 | 2026-11-02 |
+| week-07 | Nacos 服务注册与发现 | 2026-11-08 |
+| week-08 | OpenFeign 声明式调用与 LoadBalancer 负载均衡 | 2026-11-15 |
+| week-09 | Gateway 网关、JWT 认证鉴权、业务服务端口隔离 | 2026-11-22 |
+| week-10 | Nacos Config 配置中心与 dev/test 多环境、动态刷新 | 2026-11-29 |
+| week-11 | RabbitMQ `TaskPublished` 领域事件 | 2026-12-06 |
+| week-12 | task-service 多实例扩容、故障转移与缩容一致性验证 | 2026-12-13 |
+
+各周详细说明与截图见 `docs/homework/week-*/index.md`。
+
+## 十三、已知限制与后续计划
+
+- **业务链路不完整**：`task-service` 仅支持创建与查询（状态固定为 `OPEN`），`monolith` 中的抢单等逻辑尚未迁移到微服务；`payment-service` 仅有支付记录基础 CRUD，尚无赏金冻结、解冻、结算、退款；无订单、通知、评价、信用分、管理后台等模块。
+- **消息仅做投递验证**：`user-service` 消费 `TaskPublished` 后只写日志，未持久化通知；未引入死信队列或可靠消息表。
+- **可靠性组件缺失**：未引入 Redis 缓存/分布式锁、Resilience4j 熔断限流、Seata 分布式事务。
+- **可观测性不足**：仅有 Actuator `health`/`info`，未接入 Prometheus、Grafana、Zipkin。
+- **历史脚本与备份**：`smoke-test.sh`、`e2e-test.sh` 需按当前网关架构调整；根目录 `compose.yaml.week09.bak`、`compose.yaml.week12-backup` 为历史备份文件。
+- **后续方向**：补齐抢单→订单→支付→确认→评价业务闭环，引入 Redis 分布式锁与缓存、Resilience4j 容错、Seata/本地消息表、Prometheus + Grafana + 链路追踪，并持续完善测试与文档。
